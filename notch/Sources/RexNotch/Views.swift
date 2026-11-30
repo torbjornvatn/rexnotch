@@ -240,11 +240,12 @@ func until(_ d: Date, now: Date = .now) -> String {
 
 // MARK: Rows
 
-/// The app whose icon stands for an agent run in a Rex pane, if it has one.
+/// The app icon or bundled mark for an agent run in a Rex pane.
 func agentBundle(_ agent: String) -> String? {
     switch agent {
     case "claude": "com.anthropic.claudefordesktop"
     case "codex": "com.openai.codex"
+    case "opencode": "opencode"
     default: nil
     }
 }
@@ -259,9 +260,20 @@ struct AppIcon: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     @MainActor static var cache: [String: NSImage] = [:]
+    private static let openCodeSVG = #"""
+    <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+      <rect width="512" height="512" fill="#131010"/>
+      <path d="M320 224V352H192V224H320Z" fill="#5A5858"/>
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" fill="white"/>
+    </svg>
+    """#
 
     @MainActor static func icon(_ bundle: String) -> NSImage? {
         if let i = cache[bundle] { return i }
+        if bundle == "opencode", let image = NSImage(data: Data(openCodeSVG.utf8)) {
+            cache[bundle] = image
+            return image
+        }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return nil }
         let i = NSWorkspace.shared.icon(forFile: url.path)
         cache[bundle] = i

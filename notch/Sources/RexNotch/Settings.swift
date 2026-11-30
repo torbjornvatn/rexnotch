@@ -14,6 +14,7 @@ struct Preferences: Codable, Equatable {
     var notificationSound = true
     var notificationText = true
     var showRex = true
+    var showOpenCode = true
     var showRemote = true
     var showClaude = true
     var showChatGPT = true
@@ -36,6 +37,10 @@ struct Preferences: Codable, Equatable {
         case "chatgpt": showChatGPT
         default: false
         }
+    }
+
+    func showsAgent(_ agent: String) -> Bool {
+        showRex && (agent != "opencode" || showOpenCode)
     }
 }
 
@@ -290,6 +295,8 @@ struct SettingsView: View {
             Section {
                 source("Rex agents", symbol: "terminal", enabled: $settings.values.showRex,
                        status: sourceStatus(error: "rex", count: model.agents.count))
+                source("OpenCode sessions", symbol: "terminal", enabled: $settings.values.showOpenCode,
+                       status: sourceStatus(error: "rex", count: model.agents.filter { $0.agent == "opencode" }.count), customIcon: "opencode")
                 source("Remote Amp threads", symbol: "cloud", enabled: $settings.values.showRemote,
                        status: sourceStatus(error: "bridge", count: model.remote.count))
                 source("Claude desktop sessions", symbol: "desktopcomputer", enabled: $settings.values.showClaude,
@@ -297,7 +304,7 @@ struct SettingsView: View {
                 source("ChatGPT desktop sessions", symbol: "desktopcomputer", enabled: $settings.values.showChatGPT,
                        status: desktopStatus(app: "chatgpt", bundle: "com.openai.codex"))
             } header: { Text("Agents & sessions") } footer: {
-                Text("Choose what appears in the notch and sends alerts. Hiding a source does not stop its agents or data collection.")
+                Text("Choose what appears in the notch and sends alerts. OpenCode can be hidden separately from other Rex agents. Hiding a source does not stop its agents or data collection.")
             }
             Section("Usage") {
                 Toggle(isOn: $settings.values.showUsage) {
@@ -349,10 +356,14 @@ struct SettingsView: View {
         }
     }
 
-    func source(_ title: String, symbol: String, enabled: Binding<Bool>, status: String) -> some View {
+    func source(_ title: String, symbol: String, enabled: Binding<Bool>, status: String, customIcon: String? = nil) -> some View {
         Toggle(isOn: enabled) {
             HStack(spacing: 10) {
-                Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 24)
+                if let customIcon, let image = AppIcon.icon(customIcon) {
+                    Image(nsImage: image).resizable().interpolation(.high).frame(width: 20, height: 20).frame(width: 24)
+                } else {
+                    Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 24)
+                }
                 Text(title)
                 Spacer()
                 Text(status).font(.caption).foregroundStyle(.secondary)

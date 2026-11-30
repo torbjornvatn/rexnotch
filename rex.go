@@ -84,7 +84,7 @@ type Pane struct {
 	WindowID, WindowLabel   string
 	BlockID, Label          string
 	Program                 string // foreground process name
-	Agent                   string // amp, claude, codex, fm, or "" for any other program
+	Agent                   string // amp, claude, codex, fm, opencode, or "" for any other program
 	Headless                bool   // the agent runs below Program, such as under a harness, not as it
 	AgentPID                int    // the agent's process, when on this machine
 	Cwd                     string
@@ -97,10 +97,14 @@ type Pane struct {
 	Ports                   []int
 	Prompt                  *Prompt // with blocked: the menu on screen, if any
 	Question                string  // with done: the agent's last paragraph, when it asks something
+	OpenCodeSession         string  // OpenCode's session ID from Rex program status
+	OpenCodePermission      string  // pending OpenCode permission request, if any
+	OpenCodeForm            string  // pending OpenCode form ID, if any
+	OpenCodeFormField       string  // supported single field in that form
+	OpenCodeFormType        string
 }
 
-// IsAgent reports whether a coding agent runs in the pane, whether Amp,
-// Claude Code, Codex, or an fm chat started straight from the shell.
+// IsAgent reports whether a supported coding agent runs in the pane.
 func (p Pane) IsAgent() bool { return p.Agent != "" }
 
 // agentOf names the agent a process is from its name, argv0, and paths. The
@@ -115,6 +119,8 @@ func agentOf(names ...string) string {
 			return "claude"
 		case "codex":
 			return "codex"
+		case "opencode":
+			return "opencode"
 		case "fm":
 			return "fm" // Apple's Foundation Models CLI
 		}
@@ -351,9 +357,28 @@ func inspectPane(ctx context.Context, p *Pane, procs *procTree) {
 	// Prefer the most urgent record, so a blocked child beats a working root.
 	best := -1
 	for _, r := range status.Records {
-		if rank := stateRank(r.State); rank > best {
+		if p.Agent == "opencode" && p.Server == "" && strings.HasPrefix(r.ID, "ses_") {
+			p.OpenCodeSession = r.ID
+		}
+		state := normalizeAgentState(r.State)
+		if rank := stateRank(state); rank > best {
 			best = rank
-			p.State, p.Kind, p.Msg, p.Since = r.State, r.Kind, r.Msg, r.At
+			p.State, p.Kind, p.Msg, p.Since = state, r.Kind, r.Msg, r.At
+		}
+	}
+	if p.Agent == "opencode" && p.OpenCodeSession != "" {
+		if request, err := pendingOpenCodePermission(ctx, p.OpenCodeSession); err == nil && request != nil {
+			p.OpenCodePermission = request.ID
+			p.Kind = "permission"
+			p.State = "blocked"
+			p.Msg = request.Message
+			p.Prompt = openCodePermissionPrompt(request)
+		} else if form, err := pendingOpenCodeForm(ctx, p.OpenCodeSession); err == nil && form != nil {
+			if prompt, key, fieldType := openCodeFormPrompt(form); prompt != nil {
+				p.OpenCodeForm, p.OpenCodeFormField, p.OpenCodeFormType = form.ID, key, fieldType
+				p.Kind, p.State = "question", "blocked"
+				p.Msg, p.Prompt = form.Title, prompt
+			}
 		}
 	}
 	if p.Headless {
@@ -363,7 +388,7 @@ func inspectPane(ctx context.Context, p *Pane, procs *procTree) {
 	// A blocked agent shows its menu on screen. One that finished may have
 	// ended its turn by asking something in plain text.
 	// A headless agent's screen is its harness's, so it has neither.
-	if p.IsAgent() && p.Agent != "fm" && !p.Headless && (p.State == "blocked" || p.State == "done") {
+	if p.IsAgent() && p.Agent != "fm" && p.Agent != "opencode" && !p.Headless && (p.State == "blocked" || p.State == "done") {
 		if out, ok := capture(); ok {
 			lines := strings.Split(strings.TrimRight(out, " \n"), "\n") // the screen's empty bottom rows
 			screen := strings.Join(lines[max(0, len(lines)-60):], "\n")
@@ -410,6 +435,19 @@ func headlessState(p *Pane) {
 		}
 	case "codex":
 		p.State = cmp.Or(p.State, "working")
+	}
+}
+
+func normalizeAgentState(s string) string {
+	switch s {
+	case "waiting":
+		return "blocked"
+	case "finished":
+		return "done"
+	case "failed":
+		return "error"
+	default:
+		return s
 	}
 }
 

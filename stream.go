@@ -33,8 +33,8 @@ type streamAgent struct {
 	Host    string    `json:"host"`
 	Session string    `json:"session"`
 	Window  string    `json:"window"`
-	Agent   string    `json:"agent"` // amp, claude, codex, or fm
-	Name    string    `json:"name"`  // Amp, Claude Code, Codex, or Foundation Models
+	Agent   string    `json:"agent"` // amp, claude, codex, fm, or opencode
+	Name    string    `json:"name"`  // display name of the coding agent
 	Task    string    `json:"task"`
 	Cwd     string    `json:"cwd"`
 	State   string    `json:"state"` // idle, working, done, blocked, error
@@ -212,6 +212,20 @@ func (s *streamModel) command(c commandMsg) tea.Cmd {
 			return nil
 		}
 		return func() tea.Msg {
+			if p.OpenCodeForm != "" {
+				if err := replyOpenCodeForm(s.ctx, p.OpenCodeSession, p.OpenCodeForm, p.OpenCodeFormField, p.OpenCodeFormType, text); err != nil {
+					return statusMsg(err.Error())
+				}
+				s.changed <- struct{}{}
+				return nil
+			}
+			if p.OpenCodeSession != "" {
+				if err := promptOpenCodeSession(s.ctx, p.OpenCodeSession, text); err != nil {
+					return statusMsg(err.Error())
+				}
+				s.changed <- struct{}{}
+				return nil
+			}
 			for _, args := range [][]string{
 				{"send", "-s", p.SessionID, "-b", p.BlockID, "--", text},
 				{"send-key", "-s", p.SessionID, "-b", p.BlockID, "enter"},
@@ -226,6 +240,26 @@ func (s *streamModel) command(c commandMsg) tea.Cmd {
 	case "choose":
 		if p.Prompt == nil || c.Option < 0 || c.Option >= len(p.Prompt.Options) {
 			return func() tea.Msg { return statusMsg("That prompt is gone.") }
+		}
+		if p.OpenCodeSession != "" && p.OpenCodeForm != "" {
+			value := p.Prompt.Options[c.Option].Key
+			return func() tea.Msg {
+				if err := replyOpenCodeForm(s.ctx, p.OpenCodeSession, p.OpenCodeForm, p.OpenCodeFormField, p.OpenCodeFormType, value); err != nil {
+					return statusMsg(err.Error())
+				}
+				s.changed <- struct{}{}
+				return nil
+			}
+		}
+		if p.OpenCodeSession != "" && p.OpenCodePermission != "" {
+			decision := p.Prompt.Options[c.Option].Key
+			return func() tea.Msg {
+				if err := replyOpenCodePermission(s.ctx, p.OpenCodeSession, p.OpenCodePermission, decision); err != nil {
+					return statusMsg(err.Error())
+				}
+				s.changed <- struct{}{}
+				return nil
+			}
 		}
 		args := append([]string{"send-key", "-s", p.SessionID, "-b", p.BlockID}, chooseKeys(p.Prompt, c.Option)...)
 		return func() tea.Msg {

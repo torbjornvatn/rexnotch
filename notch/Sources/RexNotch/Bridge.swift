@@ -26,10 +26,10 @@ struct Agent: Decodable, Identifiable, Hashable {
     let name: String
     let task: String
     let cwd: String
-    let state: String
+    var state: String
     let kind: String?
     let msg: String?
-    let since: Date?
+    var since: Date?
     let ports: [Int]?
     let prompt: Prompt?
     let question: String? // what it asked at the end of its turn, when done
@@ -164,6 +164,14 @@ final class Bridge {
     }
 }
 
+func agentNotificationState(agent: String, from previous: String, to current: String) -> String? {
+    switch current {
+    case "done", "error", "blocked": current
+    case "idle" where agent == "opencode" && previous == "working": "done"
+    default: nil
+    }
+}
+
 @MainActor
 final class NotchModel: ObservableObject {
     let settings: Settings
@@ -252,19 +260,23 @@ final class NotchModel: ObservableObject {
     private func notice(old: [Agent], new: [Agent]) {
         let was = Dictionary(old.map { ($0.block, $0.state) }, uniquingKeysWith: { a, _ in a })
         for a in new where was[a.block] != nil && a.state != was[a.block] {
-            if was[a.block] == "blocked" { notifier.remove(id: a.block) }
-            guard settings.values.showRex else { continue }
-            guard ["done", "error", "blocked"].contains(a.state) else { continue }
-            if notifies && settings.values.notifies(state: a.shownState) {
-                let what = a.asks ? "asks" : ["done": "finished", "error": "failed", "blocked": "needs you"][a.state]!
-                let body = a.question ?? (a.state == "blocked" ? (a.prompt?.question ?? a.msg ?? a.task) : a.task)
-                let permission = a.kind == "permission" && (a.prompt?.options.count ?? 0) >= 2
-                notifier.post(id: a.block, title: "\(a.name) \(what)", subtitle: a.session, body: body,
-                              urgent: a.shownState != "done", permission: permission, reply: a.state == "done", info: ["block": a.block])
+            let previous = was[a.block]!
+            if previous == "blocked" { notifier.remove(id: a.block) }
+            guard settings.values.showsAgent(a.agent) else { continue }
+            guard let state = agentNotificationState(agent: a.agent, from: previous, to: a.state) else { continue }
+            var event = a
+            event.state = state
+            if state == "done" && a.state != "done" { event.since = .now }
+            if notifies && settings.values.notifies(state: event.shownState) {
+                let what = event.asks ? "asks" : ["done": "finished", "error": "failed", "blocked": "needs you"][event.state]!
+                let body = event.question ?? (event.state == "blocked" ? (event.prompt?.question ?? event.msg ?? event.task) : event.task)
+                let permission = event.kind == "permission" && (event.prompt?.options.count ?? 0) >= 2
+                notifier.post(id: event.block, title: "\(event.name) \(what)", subtitle: event.session, body: body,
+                              urgent: event.shownState != "done", permission: permission, reply: event.state == "done", info: ["block": event.block])
             }
             guard settings.values.showPreviews else { continue }
-            if a.shownState == "blocked" { continue } // the notch shows the question
-            peek = a
+            if event.shownState == "blocked" { continue } // the notch shows the question
+            peek = event
             peekTimer?.invalidate()
             peekTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in
                 Task { @MainActor in self?.peek = nil }
@@ -302,12 +314,15 @@ final class NotchModel: ObservableObject {
 
     // MARK: What to show
 
-    static let rank = ["blocked": 5, "error": 4, "done": 3, "working": 2, "idle": 1]
+    static let rank = ["blocked": 5, "error": 4, "working": 3, "done": 2, "idle": 1]
 
-    var visibleAgents: [Agent] { settings.values.showRex ? agents : [] }
+    var visibleAgents: [Agent] { agents.filter { settings.values.showsAgent($0.agent) } }
     var visibleRemote: [RemoteThread] { settings.values.showRemote ? remote : [] }
     var visibleDesktop: [DesktopSession] { desktop.filter { settings.values.showsDesktop(app: $0.app) } }
-    var visiblePeek: Agent? { settings.values.showPreviews && settings.values.showRex ? peek : nil }
+    var visiblePeek: Agent? {
+        guard settings.values.showPreviews, let peek, settings.values.showsAgent(peek.agent) else { return nil }
+        return peek
+    }
     var visiblePeekDesktop: DesktopSession? {
         guard settings.values.showPreviews, let peekDesktop,
               settings.values.showsDesktop(app: peekDesktop.app),

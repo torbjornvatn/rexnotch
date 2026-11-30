@@ -12,6 +12,8 @@ func TestAgentOf(t *testing.T) {
 		{"claude", []string{"2.1.328", "claude", "/Users/me/.local/bin/claude", "/Users/me/.local/share/claude/versions/2.1.328"}},
 		{"claude", []string{"claude", "claude", "/opt/homebrew/bin/claude", "/opt/homebrew/Caskroom/claude-code/2.1.300/claude"}},
 		{"codex", []string{"codex", "codex", "/Users/me/.local/bin/codex", "/Users/me/.codex/packages/standalone/releases/0.170.0-aarch64-apple-darwin/bin/codex"}},
+		{"opencode", []string{"opencode", "opencode", "/opt/homebrew/bin/opencode", "/opt/homebrew/Cellar/opencode/2.4.2/bin/opencode"}},
+		{"opencode", []string{"opencode", "opencode", "/Users/me/.local/bin/opencode"}},
 		{"amp", []string{"amp", "amp", "/Users/me/.local/bin/amp", "/Users/me/.amp/bin/amp"}},
 		{"", []string{"zsh", "-zsh", "/bin/zsh", "/bin/zsh"}},
 		{"", []string{"rexamp", "/Users/me/.local/bin/rex-hud", "/Users/me/.local/bin/amp-rex-hud", "/Users/me/.local/bin/rexamp"}},

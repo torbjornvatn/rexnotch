@@ -38,8 +38,55 @@ final class SettingsTests: XCTestCase {
         settings.values.display = "1234"
         settings.values.notifyCompletion = false
         settings.values.showPreviews = false
+        settings.values.showOpenCode = false
         settings.values.automaticUpdates = false
         XCTAssertEqual(Settings(defaults: defaults).values, settings.values)
+    }
+
+    @MainActor
+    func testOpenCodeSourceFiltersItsAgentsAndPreviews() throws {
+        let suite = "RexNotchTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = Settings(defaults: defaults)
+        let model = NotchModel(settings: settings)
+        let claude = Agent(block: "claude", host: "host", session: "session", window: "window", agent: "claude",
+                           name: "Claude Code", task: "task", cwd: "/", state: "working", kind: nil,
+                           msg: nil, since: nil, ports: nil, prompt: nil, question: nil)
+        let openCode = Agent(block: "opencode", host: "host", session: "session", window: "window", agent: "opencode",
+                             name: "OpenCode", task: "task", cwd: "/", state: "working", kind: nil,
+                             msg: nil, since: nil, ports: nil, prompt: nil, question: nil)
+        model.agents = [claude, openCode]
+        model.peek = openCode
+        XCTAssertEqual(model.visibleAgents.map(\.agent), ["claude", "opencode"])
+        XCTAssertNotNil(model.visiblePeek)
+
+        settings.values.showOpenCode = false
+        XCTAssertEqual(model.visibleAgents.map(\.agent), ["claude"])
+        XCTAssertNil(model.visiblePeek)
+        XCTAssertTrue(settings.values.showsAgent("claude"))
+        XCTAssertFalse(settings.values.showsAgent("opencode"))
+
+        settings.values.showRex = false
+        XCTAssertTrue(model.visibleAgents.isEmpty)
+    }
+
+    @MainActor
+    func testWorkingOpenCodeOutranksAnOldCompletedSession() throws {
+        let suite = "RexNotchTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = NotchModel(settings: Settings(defaults: defaults))
+        model.agents = [
+            Agent(block: "claude", host: "host", session: "session", window: "window", agent: "claude",
+                  name: "Claude Code", task: "finished", cwd: "/", state: "done", kind: nil,
+                  msg: nil, since: nil, ports: nil, prompt: nil, question: nil),
+            Agent(block: "opencode", host: "host", session: "session", window: "window", agent: "opencode",
+                  name: "OpenCode", task: "working", cwd: "/", state: "working", kind: nil,
+                  msg: nil, since: nil, ports: nil, prompt: nil, question: nil),
+        ]
+        XCTAssertEqual(model.topState, "working")
+        XCTAssertEqual(model.sorted.first?.agent, "opencode")
     }
 
     @MainActor
@@ -71,10 +118,18 @@ final class SettingsTests: XCTestCase {
     func testPreferencesSavedBeforeANewSettingStillLoad() throws {
         var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Preferences())) as? [String: Any])
         old.removeValue(forKey: "hideInactive")
+        old.removeValue(forKey: "showOpenCode")
         old["showRemote"] = false
         let values = try XCTUnwrap(Settings.decode(JSONSerialization.data(withJSONObject: old)))
         XCTAssertFalse(values.showRemote)
         XCTAssertFalse(values.hideInactive)
+        XCTAssertTrue(values.showOpenCode)
+    }
+
+    func testOpenCodeReturningToIdleAfterWorkingNotifiesCompletion() {
+        XCTAssertEqual(agentNotificationState(agent: "opencode", from: "working", to: "idle"), "done")
+        XCTAssertEqual(agentNotificationState(agent: "claude", from: "working", to: "done"), "done")
+        XCTAssertNil(agentNotificationState(agent: "opencode", from: "idle", to: "idle"))
     }
 
     func testNotificationEventsAreIndependent() {

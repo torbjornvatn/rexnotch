@@ -70,12 +70,14 @@ its bundled CLI update; a separate `~/.local/bin/rex-hud` is unchanged.
 
 ## Tracked agents
 
-Rex panes running Amp, Claude Code, Codex, or an `fm chat` session (Apple's
-Foundation Models CLI, `/usr/bin/fm` on macOS 27) appear as agents, along with
-Claude and ChatGPT desktop sessions. `fm` reports no status, so its state is
-read from the screen: working while a message has no finished reply, then
-done, with the reply's closing question if it asks one. Other `fm` commands,
-such as `respond` and `serve`, are not tracked. Its usage is not shown.
+Rex panes running Amp, Claude Code, Codex, OpenCode, or an `fm chat` session
+(Apple's Foundation Models CLI, `/usr/bin/fm` on macOS 27) appear as agents,
+along with Claude and ChatGPT desktop sessions. OpenCode uses its local service
+API for permission prompts, supported one-field questions, and replies; its
+shared service must be running for those API actions. `fm` reports no status,
+so its state is read from the screen: working while a message has no finished
+reply, then done, with the reply's closing question if it asks one. Other `fm`
+commands, such as `respond` and `serve`, are not tracked. Its usage is not shown.
 
 ## Rex actions
 

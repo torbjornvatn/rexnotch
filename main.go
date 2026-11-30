@@ -176,6 +176,7 @@ func newModel(cfg config) *model {
 
 func (m *model) Init() tea.Cmd {
 	m.rexLoading = true
+	go watchOpenCode(m.ctx, m.changed)
 	return tea.Batch(m.loadRex(), m.loadUsage(), m.loadThreads(), m.loadBridge(), m.loadDesktop(), m.waitChange(), tick())
 }
 

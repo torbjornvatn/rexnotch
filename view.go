@@ -512,6 +512,9 @@ func (m *model) paneTask(p Pane) string {
 		return p.Task
 	}
 	t := spinnerRe.ReplaceAllString(p.Title, "")
+	if p.Agent == "opencode" {
+		t = strings.TrimPrefix(t, "OC | ")
+	}
 	if dir := shortPath(p.Cwd); dir != "" {
 		t = strings.TrimSuffix(t, " | "+dir)
 	}
@@ -526,6 +529,8 @@ func agentName(agent string) string {
 		return "Codex"
 	case "fm":
 		return "Foundation Models"
+	case "opencode":
+		return "OpenCode"
 	}
 	return "Amp"
 }
