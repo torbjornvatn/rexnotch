@@ -13,6 +13,10 @@ for arg in "$@"; do
   esac
 done
 cd "$(dirname "$0")"
+if [ -z "${VERSION:-}" ]; then
+  VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')
+  VERSION=${VERSION:-0.1}
+fi
 app=build/RexNotch.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
